@@ -1,0 +1,12 @@
+node_modules/
+*.zip
+*.log
+*.local
+.env
+.env.*
+source/*proof.png
+source/mobile.png
+source/preview.svg
+source/wire.svg
+.DS_Store
+Thumbs.db

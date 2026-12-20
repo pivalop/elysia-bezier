@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="zh-Hans">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>爱莉希雅 · 参数曲线</title>
+<style>
+* {box-sizing:border-box}
+:root{--ink:#392b40;--accent:#a5265e;--sep:#e5dbe4;--subtle:#796879}
+body{margin:0;background:#fff;color:var(--ink);font-family:"Microsoft YaHei UI","PingFang SC",sans-serif;font-size:15px}
+main{max-width:1580px;margin:0 auto;padding:clamp(12px,2.3vw,36px);display:grid;grid-template-columns:minmax(0,1fr) minmax(365px,31%);gap:clamp(22px,2.5vw,42px);align-items:center;min-height:100svh}
+figure{margin:0;min-width:0;position:relative;text-align:center}
+figure svg{width:100%;height:auto;display:block;user-select:none;cursor:crosshair;touch-action:manipulation}
+aside{min-width:0}
+header{display:flex;gap:20px;align-items:center}
+h1{font:italic 52px/1.24 'Palatino Linotype',Georgia,serif;color:var(--accent);margin:0}
+header span{font:bold 20px SimSun,serif;letter-spacing:.14em}
+#guide{font-size:14px;color:var(--subtle);margin:9px 0 24px;line-height:1.6}
+nav{display:flex;align-items:center;gap:9px;padding:18px 0 14px;border-top:1px solid var(--sep)}
+button,select{font:inherit;padding:9px;border:1px solid #d7c9d5;background:white;color:inherit;border-radius:7px;min-height:40px;cursor:pointer;max-width:100%}
+button{min-width:42px;display:inline-flex;justify-content:center;align-items:center}
+select{flex:1;min-width:0}
+button:hover,select:hover{background:#fff4f9}
+:focus-visible{outline:3px solid #df8bbb;outline-offset:3px}
+h2{font:italic 23px Georgia,serif;margin:0;color:var(--accent)}
+#tally{font-size:14px;color:var(--subtle);font-family:Arial,sans-serif}
+#inset{width:100%;height:142px;display:block;margin:0 auto 10px;background:#fcf9fc;border-radius:9px}
+.controls{display:flex;align-items:center;gap:12px;justify-content:space-between}
+.values{font:18px/1.6 Cambria,'Times New Roman',serif;display:grid;gap:4px;grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr));margin:16px 0 18px}
+.values span{overflow-wrap:anywhere;font-variant-numeric:tabular-nums}.values i{color:var(--accent)}
+#eq{font:19px/1.55 Cambria,'Times New Roman',serif;overflow-wrap:anywhere;margin:15px 0 18px}
+#eq div{padding-left:43px;text-indent:-43px;margin:5px 0}
+#eq sub,#eq sup{font-size:70%}
+label{white-space:nowrap}
+#slider{width:100%;accent-color:var(--accent);margin:6px 0 10px}
+#coord{font:17px Cambria,serif;text-align:right}
+#focus{fill:none;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+#copy{background:var(--accent);color:white;border-color:var(--accent);padding-inline:14px;font-size:14px}
+#copy:hover{background:#831749}
+#mode,#download{font-size:14px;color:var(--accent);border:none;padding:6px}
+#download{color:var(--subtle);text-decoration:underline;text-underline-offset:4px}
+#download:hover{color:var(--accent)}
+#actions{border-top:1px solid var(--sep);padding-top:18px;flex-wrap:wrap}
+#curve{border:0;max-width:100%;font-size:17px;padding:4px;background-color:#f8f2f7;font-family:inherit}
+#counter{border:0;margin:0}
+@media(max-width:925px){
+ main{grid-template-columns:minmax(0,1fr);min-height:0;max-width:810px;gap:20px;align-items:start}
+ aside{display:flex;flex-direction:column}
+ header{justify-content:space-between}
+ h1{font-size:38px}
+ #guide{margin:5px 0 12px}
+ nav{order:0;padding:10px 0}
+ #inset{height:128px}
+ #eq{font-size:18px}
+}
+@media(max-width:460px){
+ .values{font-size:16px;grid-template-columns:1fr}
+ #actions{gap:6px}
+ #coord{font-size:15px}
+ #eq{margin:9px 0 12px}
+}
+</style>
+<main>
+<figure aria-label="爱莉希雅参数曲线坐标图" id="chart">{{FIGURE}}</figure>
+<aside>
+<header><h1>Elysia</h1><span>爱莉希雅</span></header>
+<p id="guide">点选图中的线条查看方程，拖动参数 <i>t</i> 观察曲线上的点。</p>
+<nav>
+<button type="button" id="prev" aria-label="上一段">←</button>
+<select id="curve" aria-label="曲线编号"></select>
+<button type="button" id="next" aria-label="下一段">→</button>
+<span id="tally"></span>
+</nav>
+<svg id="inset" viewBox="0 0 360 150" aria-label="选中曲线与控制多边形"></svg>
+<div class="controls">
+<label for="slider"><i>t</i> = <output id="tval">0.50</output></label>
+<output id="coord"></output>
+</div>
+<input id="slider" type="range" value="50" min="0" max="100" step="1">
+<div class="values" id="values"></div>
+<h2 id="name"></h2>
+<div id="eq" aria-live="polite"></div>
+<div class="controls" id="actions">
+<button id="copy" type="button">复制参数方程</button>
+<button id="mode" type="button">仅看曲线</button>
+<a id="download" download="Elysia.txt">全部公式</a>
+</div>
+</aside>
+</main>
+<script>
+'use strict';
+const rows={{DATA}};
+const el=id=>document.getElementById(id);
+const chart=el('chart').querySelector('svg'),sel=el('curve'),slider=el('slider');
+const fmt=v=>String(Number(v.toFixed(6)));
+const xy=q=>q.map(([x,y])=>[100+100*x,1580-100*y]);
+const path=q=>'M'+q[0]+' C'+q.slice(1).flat().join(' ');
+const B=(q,t)=>[0,1].map(i=>q[0][i]*(1-t)**3+3*q[1][i]*t*(1-t)**2+3*q[2][i]*t*t*(1-t)+q[3][i]*t**3);
+const poly=(c,fancy=false)=>{
+ const vars=fancy?['<i>t</i><sup>3</sup>','<i>t</i><sup>2</sup>','<i>t</i>','']:['t^3','t^2','t',''];
+ let s='';
+ c.forEach((v,i)=>{
+  if(!v)return;
+  const sign=v<0?(fancy?'−':'-'):'+';
+  s+=s?' '+sign+' ':(v<0?sign:'');
+  s+=(Math.abs(v)===1&&i!==3?'':fmt(Math.abs(v)))+vars[i];
+ });
+ return s||'0';
+};
+const formula=row=>'('+row.coef.map(q=>poly(q)).join(', ')+')';
+const info=['爱莉希雅  ·  三次贝塞尔参数曲线','各段参数范围均为 0 ≤ t ≤ 1。坐标范围为 0 ≤ x ≤ 18，0 ≤ y ≤ 15。','r_i(t) = (1-t)^3 P0 + 3(1-t)^2 t P1 + 3(1-t)t^2 P2 + t^3 P3','每组依次列出四个控制点和展开后的 (x(t), y(t))。直线段采用首、尾控制点分别重合的退化三次曲线。','以下方程给出线条与装饰轮廓。颜色、渐变和线宽见配套矢量图。',''];
+rows.forEach((d,i)=>{
+ sel.add(new Option('r'+(i+1)+'　'+d.group,String(i)));
+ info.push('r'+(i+1)+'(t)   '+d.group,d.p.map((p,j)=>'P'+j+' = ('+p.join(', ')+')').join('  '),formula(d),'');
+});
+el('download').href=URL.createObjectURL(new Blob(['\uFEFF'+info.join('\r\n')],{type:'text/plain;charset=utf-8'}));
+let current=1,bare=false,local,copyTimer;
+const set=(node,x,y)=>{node.setAttribute('cx',x);node.setAttribute('cy',y)};
+const scale=q=>{
+ const a=q.map(p=>p[0]),b=q.map(p=>p[1]),l=Math.min(...a),r=Math.max(...a),u=Math.min(...b),d=Math.max(...b);
+ const s=Math.min(286/(r-l),95/(d-u));
+ return q.map(([x,y])=>[180+(x-(l+r)/2)*s,75+(y-(u+d)/2)*s]);
+};
+function update(){
+ const t=slider.value/100,q=rows[current].p;
+ el('tval').textContent=t.toFixed(2);
+ el('coord').textContent='('+B(q,t).map(x=>(Math.round((x+1e-12)*10000)/10000).toFixed(4)).join(', ')+')';
+ set(el('dot'),...B(xy(q),t));
+ set(el('test'),...B(local,t));
+}
+function show(k){
+ current=(k+rows.length)%rows.length;
+ sel.value=String(current);
+ const d=rows[current],q=xy(d.p),rid='r<sub>'+(current+1)+'</sub>';
+ clearTimeout(copyTimer);el('copy').textContent='复制参数方程';
+ el('tally').textContent=(current+1)+' / '+rows.length;
+ el('name').innerHTML=rid+'(t)';
+ el('eq').innerHTML=d.coef.map((c,i)=>'<div><i>'+['x','y'][i]+'(t)</i> = '+poly(c,true)+'</div>').join('');
+ el('values').innerHTML=d.p.map((p,j)=>'<span><i>P</i><sub>'+j+'</sub> = ('+p.join(', ')+')</span>').join('');
+ el('selpath').setAttribute('d',path(q));
+ el('selback').setAttribute('d',path(q));
+ el('handles').setAttribute('points',q.join(' '));
+ el('ends').innerHTML=q.map(([x,y],j)=>'<circle cx="'+x+'" cy="'+y+'" r="8" stroke="#223a60" stroke-width="4" fill="'+(j==0||j==3?'#223a60':'white')+'"/>').join('');
+ local=scale(q);
+ const labelsUsed=[];
+ const edges=Array.from({length:81},(_,i)=>B(local,i/80));
+ for(let j=1;j<4;j++){
+  const [a,b]=local[j-1],[c,d]=local[j];
+  for(let h=0;h<=40;h++)edges.push([a+h*(c-a)/40,b+h*(d-b)/40]);
+ }
+ const labels=local.map(([x,y],j)=>{
+   const near=local.findIndex(([a,b],i)=>i<j&&Math.hypot(a-x,b-y)<.1);
+   if(near!==-1)return '';
+   const joined=local.map(([a,b],i)=>Math.hypot(x-a,y-b)<.1?'P'+'₀₁₂₃'[i]:'').filter(Boolean).join(' = ');
+   const half=joined.length>2?25:9;
+   let best=-1e9,px=x,py=y;
+   for(let pass=0;pass<4;pass++)for(let step=0;step<16;step++){
+    const angle=Math.PI*step/8,ux=Math.cos(angle),uy=Math.sin(angle);
+    const X=x+(half+7+pass*6)*ux,Y=y+(17+pass*6)*uy;
+    if(X-half<2||X+half>358||Y<10||Y>139)continue;
+    let score=-pass*10+Math.abs(ux)*2;
+    for(const [a,b] of edges)if(Math.abs(X-a)<half+2&&Math.abs(Y-b)<9)score-=3;
+    for(const [a,b] of local)if(Math.abs(X-a)<half+6&&Math.abs(Y-b)<13)score-=80;
+    for(const [a,b,h] of labelsUsed)if(Math.abs(X-a)<half+h+1&&Math.abs(Y-b)<16)score-=130;
+    if(score>best){best=score;px=X;py=Y+5}
+   }
+   labelsUsed.push([px,py-5,half]);
+   return '<circle cx="'+x+'" cy="'+y+'" r="4.6" fill="'+(j===0||j===3?'#612957':'#fff')+'" stroke="#612957" stroke-width="2"/><text text-anchor="middle" fill="#612957" font-family="Cambria,serif" font-size="15" x="'+px+'" y="'+py+'">'+joined+'</text>'
+ });
+ el('inset').innerHTML='<polyline points="'+local.join(' ')+'" fill="none" stroke="#ae8ba4" stroke-width="1.5" stroke-dasharray="4 4"/><path d="'+path(local)+'" stroke="#b72566" stroke-width="3.4" fill="none"/>'+labels.join('')+'<circle id="test" r="5.6" stroke="white" stroke-width="1.7" fill="#194b87"/>';
+ update();
+}
+sel.addEventListener('change',()=>show(+sel.value));
+el('prev').onclick=()=>show(current-1);
+el('next').onclick=()=>show(current+1);
+slider.oninput=update;
+el('mode').onclick=()=>{
+ bare=!bare;
+ el('graph').style.display=bare?'none':'';
+ el('bare').style.display=bare?'':'none';
+ el('mode').textContent=bare?'显示彩色':'仅看曲线';
+};
+const samples=rows.map(d=>{
+ const q=xy(d.p);
+ return Array.from({length:81},(_,j)=>B(q,j/80));
+});
+chart.addEventListener('click',ev=>{
+ const pt=new DOMPoint(ev.clientX,ev.clientY).matrixTransform(chart.getScreenCTM().inverse());
+ let best=Infinity,winner=current;
+ samples.forEach((list,i)=>{
+  for(let j=1;j<list.length;j++){
+   const [x,y]=list[j-1],[m,n]=list[j],a=m-x,b=n-y;
+   const t=Math.min(1,Math.max(0,((pt.x-x)*a+(pt.y-y)*b)/(a*a+b*b||1)));
+   const v=(x+t*a-pt.x)**2+(y+t*b-pt.y)**2;
+   if(v<best){best=v;winner=i}
+  }
+ });
+ show(winner);
+});
+el('copy').onclick=async()=>{
+ const s=formula(rows[current]);
+ try{await navigator.clipboard.writeText(s)}
+ catch{
+   const ta=document.createElement('textarea');ta.value=s;document.body.appendChild(ta);ta.select();
+   if(!document.execCommand('copy')){ta.remove();window.prompt('复制参数方程',s);return}
+   ta.remove();
+ }
+ el('copy').textContent='已复制';
+ clearTimeout(copyTimer);copyTimer=setTimeout(()=>el('copy').textContent='复制参数方程',1500)
+};
+show(1);
+</script>
+</html>
